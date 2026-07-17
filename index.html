@@ -13,6 +13,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Firebase (se cargan aparte; la app funciona sin ellos en modo local/offline) -->
+<script defer src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <style>
   :root{
     --bg:#0E2A2E; --bg2:#0B2225; --surface:#14383D; --surface2:#183F44;
@@ -41,7 +45,6 @@
   .mono{font-family:'JetBrains Mono',monospace;letter-spacing:-.2px}
   .hide{display:none !important}
 
-  /* ---------- Botones ---------- */
   .btn{
     display:inline-flex;align-items:center;justify-content:center;gap:8px;
     padding:14px 18px;border-radius:var(--r-sm);font-weight:600;font-size:15px;
@@ -57,8 +60,8 @@
   .btn-danger:hover{background:rgba(224,106,92,.12)}
   .btn-block{width:100%}
   .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn-sm{padding:10px 14px;font-size:13.5px}
 
-  /* ---------- Campos ---------- */
   .field{margin-bottom:14px}
   .field label{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;
     text-transform:uppercase;color:var(--muted);margin-bottom:7px}
@@ -81,7 +84,6 @@
   svg{display:block;width:20px;height:20px;stroke:currentColor;fill:none;
     stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 
-  /* ---------- Pantalla candado ---------- */
   .lock-screen{min-height:100dvh;display:flex;flex-direction:column;
     align-items:center;justify-content:center;padding:28px 20px;text-align:center;
     animation:fade .35s ease}
@@ -93,9 +95,7 @@
     display:flex;align-items:center;justify-content:center;position:relative;
     box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.04);
   }
-  .vault-badge .ring{
-    position:absolute;inset:12px;border-radius:20px;border:1px dashed rgba(201,162,39,.28);
-  }
+  .vault-badge .ring{position:absolute;inset:12px;border-radius:20px;border:1px dashed rgba(201,162,39,.28)}
   .vault-badge svg{width:44px;height:44px;stroke:var(--brass);stroke-width:1.7}
   .lock-screen h1{font-size:26px;font-weight:600;letter-spacing:-.01em}
   .lock-screen .sub{color:var(--muted);font-size:14px;margin:8px 0 26px;max-width:320px;line-height:1.5}
@@ -105,13 +105,13 @@
     transition:width .25s ease,background .25s ease}
   .strength-label{font-size:11.5px;color:var(--muted);margin-top:6px;text-align:left;height:14px}
   .err{color:var(--danger);font-size:13px;margin-top:12px;min-height:18px}
+  .link-btn{color:var(--brass);font-size:13.5px;font-weight:600;margin-top:18px;
+    background:none;border:none;text-decoration:underline;text-underline-offset:3px}
 
-  /* ---------- App / lista ---------- */
   .topbar{position:sticky;top:0;z-index:20;
     padding:calc(env(safe-area-inset-top) + 12px) 0 12px;
-    background:linear-gradient(var(--bg) 72%,transparent);
-    backdrop-filter:blur(4px)}
-  .topbar-inner{display:flex;align-items:center;gap:12px}
+    background:linear-gradient(var(--bg) 72%,transparent);backdrop-filter:blur(4px)}
+  .topbar-inner{display:flex;align-items:center;gap:10px}
   .brand{display:flex;align-items:center;gap:11px;flex:1;min-width:0}
   .brand .mark{width:38px;height:38px;border-radius:11px;flex-shrink:0;
     background:linear-gradient(160deg,var(--surface2),var(--bg2));
@@ -119,6 +119,14 @@
   .brand .mark svg{width:20px;height:20px;stroke:var(--brass)}
   .brand h1{font-size:17px;font-weight:600;line-height:1.05}
   .brand p{margin:2px 0 0;font-size:11px;color:var(--muted);letter-spacing:.04em}
+  #syncBtn svg{transition:stroke .2s}
+  #syncBtn.st-synced{border-color:rgba(84,179,154,.5)}
+  #syncBtn.st-synced svg{stroke:var(--ok)}
+  #syncBtn.st-connecting svg{stroke:var(--brass);animation:pulse 1s ease-in-out infinite}
+  #syncBtn.st-offline svg{stroke:var(--brass)}
+  #syncBtn.st-error{border-color:var(--danger-dim)}
+  #syncBtn.st-error svg{stroke:var(--danger)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
   .search{position:relative;margin:14px 0 4px}
   .search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);
     width:18px;height:18px;stroke:var(--muted2)}
@@ -126,7 +134,6 @@
   .count{font-size:12px;color:var(--muted);margin:14px 2px 8px;letter-spacing:.03em;
     text-transform:uppercase;font-weight:600}
 
-  /* ---------- Tarjeta credencial ---------- */
   .card{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r);
     padding:15px 15px 13px;margin-bottom:11px;box-shadow:0 6px 20px -14px rgba(0,0,0,.6);
     animation:fade .25s ease}
@@ -151,13 +158,12 @@
   .card-actions{display:flex;gap:8px;margin-top:12px}
   .card-actions .btn{flex:1;padding:10px;font-size:13.5px}
   .notes{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.45;
-    padding-left:2px;border-left:2px solid var(--line);padding:2px 0 2px 10px}
+    padding:2px 0 2px 10px;border-left:2px solid var(--line)}
 
   .empty{text-align:center;padding:54px 20px;color:var(--muted)}
   .empty svg{width:46px;height:46px;stroke:var(--line);margin-bottom:14px}
   .empty p{margin:0;font-size:14px;line-height:1.5}
 
-  /* ---------- FAB ---------- */
   .fab{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom) + 18px);z-index:30;
     width:58px;height:58px;border-radius:19px;background:var(--brass);color:#221a03;
     display:flex;align-items:center;justify-content:center;
@@ -166,7 +172,6 @@
   .fab:active{transform:scale(.94)}
   .fab svg{width:26px;height:26px;stroke:#221a03;stroke-width:2.3}
 
-  /* ---------- Modal ---------- */
   .sheet-bg{position:fixed;inset:0;z-index:40;background:rgba(6,20,22,.66);
     backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center;
     animation:fade .2s ease}
@@ -177,19 +182,23 @@
     box-shadow:var(--shadow);animation:slideUp .28s cubic-bezier(.2,.8,.2,1)}
   @media(min-width:560px){.sheet{border-radius:22px;margin:20px}}
   @keyframes slideUp{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
-  .grab{width:38px;height:4px;border-radius:3px;background:var(--line);
-    margin:8px auto 6px}
-  .sheet h2{font-size:19px;font-weight:600;margin:8px 2px 18px}
+  .grab{width:38px;height:4px;border-radius:3px;background:var(--line);margin:8px auto 6px}
+  .sheet h2{font-size:19px;font-weight:600;margin:8px 2px 8px}
+  .sheet .lead{font-size:13px;color:var(--muted);line-height:1.5;margin:0 2px 18px}
   .sheet-actions{display:flex;gap:10px;margin-top:8px}
   .sheet-actions .btn{flex:1}
   .gen-row{display:flex;gap:8px;margin-top:8px;align-items:center}
   .gen-row label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);
     text-transform:none;letter-spacing:0;margin:0}
+  .info-box{background:var(--bg2);border:1px solid var(--line-soft);border-radius:12px;
+    padding:12px 13px;font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:16px}
+  .info-box b{color:var(--text)}
+  .status-line{display:flex;align-items:center;gap:9px;font-size:14px;margin:2px 2px 16px}
+  .status-dot{width:9px;height:9px;border-radius:50%;background:var(--ok);flex-shrink:0}
 
-  /* ---------- Menú ---------- */
   .menu{position:absolute;right:16px;top:calc(env(safe-area-inset-top) + 58px);z-index:35;
     background:var(--surface);border:1px solid var(--line);border-radius:14px;
-    padding:6px;min-width:210px;box-shadow:var(--shadow);animation:fade .15s ease}
+    padding:6px;min-width:230px;box-shadow:var(--shadow);animation:fade .15s ease}
   .menu button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;
     padding:11px 12px;border-radius:9px;font-size:14px;color:var(--text);transition:.12s}
   .menu button:hover{background:var(--surface2)}
@@ -198,7 +207,6 @@
   .menu button.danger svg{stroke:var(--danger)}
   .menu hr{border:none;border-top:1px solid var(--line-soft);margin:5px 4px}
 
-  /* ---------- Toast ---------- */
   .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);
     transform:translateX(-50%) translateY(20px);z-index:60;opacity:0;
     background:#0a1e21;border:1px solid var(--line);color:var(--text);
@@ -218,7 +226,7 @@
 </head>
 <body>
 
-<!-- ======================= PANTALLA CANDADO ======================= -->
+<!-- ================= PANTALLA CANDADO ================= -->
 <div id="lockScreen" class="lock-screen">
   <div class="vault-badge"><div class="ring"></div>
     <svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/><circle cx="12" cy="15.3" r="1.4"/><path d="M12 16.7v2"/></svg>
@@ -236,8 +244,6 @@
         </button>
       </div>
     </div>
-
-    <!-- Solo en configuración inicial -->
     <div id="setupExtra" class="hide">
       <div class="strength"><i id="strengthBar"></i></div>
       <div class="strength-label" id="strengthLabel"></div>
@@ -246,19 +252,18 @@
                autocomplete="off" autocapitalize="off" spellcheck="false">
       </div>
     </div>
-
-    <button class="btn btn-primary btn-block" id="lockSubmit" type="submit" style="margin-top:16px">
-      Entrar
-    </button>
+    <button class="btn btn-primary btn-block" id="lockSubmit" type="submit" style="margin-top:16px">Entrar</button>
     <div class="err" id="lockErr"></div>
   </form>
 
-  <p class="sub" style="margin-top:26px;font-size:12px;color:var(--muted2);max-width:300px">
-    Tus datos se cifran en este dispositivo. Si olvidas la contraseña maestra, no hay forma de recuperarlos.
+  <button class="link-btn hide" id="setupSyncBtn" type="button">Ya tengo una bóveda — sincronizar</button>
+
+  <p class="sub" style="margin-top:22px;font-size:12px;color:var(--muted2);max-width:300px">
+    Tus datos se cifran en tu dispositivo. Si olvidas la contraseña maestra, no hay forma de recuperarlos.
   </p>
 </div>
 
-<!-- ======================= APP ======================= -->
+<!-- ================= APP ================= -->
 <div id="app" class="hide">
   <div class="topbar">
     <div class="wrap topbar-inner">
@@ -266,6 +271,9 @@
         <div class="mark"><svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></div>
         <div><h1>Bóveda CDA</h1><p id="brandCount">Contraseñas de tiendas</p></div>
       </div>
+      <button class="icon-btn" id="syncBtn" aria-label="Sincronización" title="Sincronización">
+        <svg viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.98A6 6 0 0 0 6.34 8.5 4 4 0 0 0 6.5 19h11Z"/></svg>
+      </button>
       <button class="icon-btn" id="lockNowBtn" aria-label="Bloquear" title="Bloquear ahora">
         <svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>
       </button>
@@ -279,8 +287,7 @@
     <div id="installSlot"></div>
     <div class="search">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-      <input class="input" id="searchInput" type="search" placeholder="Buscar por tienda, usuario o dispositivo…"
-             autocomplete="off">
+      <input class="input" id="searchInput" type="search" placeholder="Buscar por tienda, usuario o dispositivo…" autocomplete="off">
     </div>
     <div class="count" id="listCount"></div>
     <div id="list"></div>
@@ -298,13 +305,23 @@
 
 <script>
 "use strict";
-/* ============================================================
-   Bóveda CDA — cifrado local con Web Crypto (AES-GCM + PBKDF2)
-   ============================================================ */
+/* ======================================================================
+   Bóveda CDA — cifrado local (AES-GCM + PBKDF2) + sincronización cifrada
+   La nube nunca ve tus contraseñas en claro: solo guarda el bloque cifrado.
+   ====================================================================== */
 const STORE_KEY = 'boveda_cda_v1';
-const AUTOLOCK_MS = 5 * 60 * 1000;   // 5 min de inactividad
-const CLIP_CLEAR_MS = 25 * 1000;      // limpiar portapapeles a los 25 s
+const AUTOLOCK_MS = 5 * 60 * 1000;
+const CLIP_CLEAR_MS = 25 * 1000;
 const PBKDF2_ITER = 250000;
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAo7pgIhh2VxDm67gmAsghkUw_SVP2_o2A",
+  authDomain: "boveda-cda.firebaseapp.com",
+  projectId: "boveda-cda",
+  storageBucket: "boveda-cda.firebasestorage.app",
+  messagingSenderId: "741589579939",
+  appId: "1:741589579939:web:063f933cce69e69f5de716"
+};
 
 const TIENDAS = ["Valle","Popular","San Agustín","Progreso 1","Progreso 2","Cuautepec",
   "Cuautitlán","Nicolás","Tulpetlac","Tecámac 1","Tecámac 2","Zumpango","Tizayuca"];
@@ -313,12 +330,13 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 const $ = (s, r=document) => r.querySelector(s);
 
-let cryptoKey = null;      // clave derivada en memoria (se borra al bloquear)
-let entries = [];          // credenciales descifradas en memoria
-let autolockTimer = null;
-let clipTimer = null;
+let cryptoKey = null;
+let entries = [];
+let autolockTimer = null, clipTimer = null, pushTimer = null;
 
-/* ---------- utilidades base64 ---------- */
+const fb = { ready:false, auth:null, db:null, user:null, unsub:null };
+
+/* ---------- base64 ---------- */
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const ub64 = (str) => Uint8Array.from(atob(str), c => c.charCodeAt(0));
 
@@ -327,8 +345,7 @@ async function deriveKey(password, salt){
   const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
     {name:'PBKDF2', salt, iterations:PBKDF2_ITER, hash:'SHA-256'},
-    base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']
-  );
+    base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
 }
 async function encryptPayload(key, obj){
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -340,20 +357,17 @@ async function decryptPayload(key, ivStr, ctStr){
   return JSON.parse(dec.decode(pt));
 }
 
-/* ---------- almacenamiento ---------- */
+/* ---------- almacenamiento local ---------- */
 function readStore(){ try { return JSON.parse(localStorage.getItem(STORE_KEY)); } catch { return null; } }
 function hasVault(){ const s = readStore(); return !!(s && s.salt && s.ct); }
 
 async function saveVault(){
   const store = readStore();
-  const salt = ub64(store.salt);
   const payload = await encryptPayload(cryptoKey, entries);
   localStorage.setItem(STORE_KEY, JSON.stringify({
-    v:1, salt:store.salt, iterations:PBKDF2_ITER, iv:payload.iv, ct:payload.ct,
-    updated: Date.now()
+    v:1, salt:store.salt, iterations:PBKDF2_ITER, iv:payload.iv, ct:payload.ct, updated:Date.now()
   }));
 }
-
 async function createVault(password){
   const salt = crypto.getRandomValues(new Uint8Array(16));
   cryptoKey = await deriveKey(password, salt);
@@ -363,25 +377,24 @@ async function createVault(password){
     v:1, salt:b64(salt), iterations:PBKDF2_ITER, iv:payload.iv, ct:payload.ct, updated:Date.now()
   }));
 }
-
 async function unlockVault(password){
   const store = readStore();
   const key = await deriveKey(password, ub64(store.salt));
-  // Si la contraseña es incorrecta, AES-GCM lanza excepción al verificar el tag.
-  const data = await decryptPayload(key, store.iv, store.ct);
+  const data = await decryptPayload(key, store.iv, store.ct); // lanza si la clave es incorrecta
   cryptoKey = key;
   entries = Array.isArray(data) ? data : [];
 }
 
+const liveEntries = () => entries.filter(e => !e.deleted);
+
 /* ---------- bloqueo ---------- */
 function lock(){
-  cryptoKey = null;
-  entries = [];
+  cryptoKey = null; entries = [];
   clearTimeout(autolockTimer);
+  stopSyncListener();
   $('#app').classList.add('hide');
   closeModal(); closeMenu();
-  $('#masterInput').value = '';
-  $('#lockErr').textContent = '';
+  $('#masterInput').value = ''; $('#lockErr').textContent = '';
   renderLockScreen();
   $('#lockScreen').classList.remove('hide');
 }
@@ -392,36 +405,31 @@ function resetAutolock(){
 ['click','keydown','touchstart','mousemove'].forEach(ev =>
   document.addEventListener(ev, () => { if(cryptoKey) resetAutolock(); }, {passive:true}));
 
-/* ============================================================
+/* ======================================================================
    PANTALLA CANDADO
-   ============================================================ */
+   ====================================================================== */
 function renderLockScreen(){
   const setup = !hasVault();
   $('#setupExtra').classList.toggle('hide', !setup);
+  $('#setupSyncBtn').classList.toggle('hide', !setup);
   $('#lockTitle').textContent = setup ? 'Crea tu bóveda' : 'Bóveda CDA';
   $('#lockSub').textContent = setup
     ? 'Define una contraseña maestra. Será la única llave para abrir tus credenciales.'
     : 'Ingresa tu contraseña maestra para desbloquear.';
   $('#lockSubmit').textContent = setup ? 'Crear bóveda' : 'Desbloquear';
-  $('#masterInput').value = '';
-  $('#confirmInput').value = '';
-  $('#strengthBar').style.width = '0';
-  $('#strengthLabel').textContent = '';
+  $('#masterInput').value = ''; $('#confirmInput').value = '';
+  $('#strengthBar').style.width = '0'; $('#strengthLabel').textContent = '';
 }
-
 function scorePassword(p){
   let s = 0;
-  if(p.length >= 8) s++;
-  if(p.length >= 12) s++;
+  if(p.length >= 8) s++; if(p.length >= 12) s++;
   if(/[a-z]/.test(p) && /[A-Z]/.test(p)) s++;
-  if(/\d/.test(p)) s++;
-  if(/[^A-Za-z0-9]/.test(p)) s++;
+  if(/\d/.test(p)) s++; if(/[^A-Za-z0-9]/.test(p)) s++;
   return Math.min(s, 4);
 }
 $('#masterInput').addEventListener('input', () => {
   if(hasVault()) return;
-  const p = $('#masterInput').value;
-  const s = scorePassword(p);
+  const p = $('#masterInput').value, s = scorePassword(p);
   const pct = p ? [12,35,60,82,100][s] : 0;
   const colors = ['#E06A5C','#E06A5C','#C9A227','#C9A227','#54B39A'];
   const labels = ['Muy débil','Débil','Aceptable','Buena','Fuerte'];
@@ -429,19 +437,13 @@ $('#masterInput').addEventListener('input', () => {
   $('#strengthBar').style.background = colors[s];
   $('#strengthLabel').textContent = p ? labels[s] : '';
 });
-
 $('#masterEye').addEventListener('click', () => {
-  const i = $('#masterInput');
-  i.type = i.type === 'password' ? 'text' : 'password';
+  const i = $('#masterInput'); i.type = i.type === 'password' ? 'text' : 'password';
 });
-
 $('#lockForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const err = $('#lockErr');
-  err.textContent = '';
-  const pw = $('#masterInput').value;
-  const setup = !hasVault();
-
+  const err = $('#lockErr'); err.textContent = '';
+  const pw = $('#masterInput').value, setup = !hasVault();
   if(setup){
     if(pw.length < 8){ err.textContent = 'Usa al menos 8 caracteres.'; return; }
     if(pw !== $('#confirmInput').value){ err.textContent = 'Las contraseñas no coinciden.'; return; }
@@ -457,64 +459,52 @@ $('#lockForm').addEventListener('submit', async (e) => {
     finally { $('#lockSubmit').disabled = false; $('#lockSubmit').textContent = 'Desbloquear'; }
   }
 });
+$('#setupSyncBtn').addEventListener('click', () => openSyncSheet(true));
 
-/* ============================================================
+/* ======================================================================
    APP
-   ============================================================ */
+   ====================================================================== */
 function openApp(){
   $('#lockScreen').classList.add('hide');
   $('#app').classList.remove('hide');
-  $('#masterInput').value = '';
-  $('#confirmInput').value = '';
+  $('#masterInput').value = ''; $('#confirmInput').value = '';
   renderList();
   resetAutolock();
   maybeShowInstall();
+  updateSyncUI();
+  if(fb.ready && fb.user) startSyncListener();
 }
-
 function fmtCount(n){
-  return n === 0 ? 'Sin credenciales guardadas'
-    : n === 1 ? '1 credencial' : `${n} credenciales`;
+  return n === 0 ? 'Sin credenciales guardadas' : n === 1 ? '1 credencial' : `${n} credenciales`;
 }
-
 function renderList(){
   const q = $('#searchInput').value.trim().toLowerCase();
-  const filtered = entries
+  const base = liveEntries();
+  const filtered = base
     .filter(e => !q || [e.tienda,e.usuario,e.dispositivo,e.notas].join(' ').toLowerCase().includes(q))
     .sort((a,b) => (a.tienda||'').localeCompare(b.tienda||'') || (a.dispositivo||'').localeCompare(b.dispositivo||''));
-
-  $('#brandCount').textContent = fmtCount(entries.length);
-  $('#listCount').textContent = q
-    ? `${filtered.length} resultado${filtered.length!==1?'s':''}`
-    : (entries.length ? fmtCount(entries.length) : '');
-
+  $('#brandCount').textContent = fmtCount(base.length);
+  $('#listCount').textContent = q ? `${filtered.length} resultado${filtered.length!==1?'s':''}` : (base.length ? fmtCount(base.length) : '');
   const list = $('#list');
   if(!filtered.length){
     list.innerHTML = `<div class="empty">
       <svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>
-      <p>${entries.length ? 'Ninguna credencial coincide con tu búsqueda.'
+      <p>${base.length ? 'Ninguna credencial coincide con tu búsqueda.'
         : 'Aún no tienes credenciales.<br>Toca el botón + para agregar la primera.'}</p></div>`;
     return;
   }
-
   list.innerHTML = filtered.map(e => cardHTML(e)).join('');
 }
-
-function esc(s){ return (s||'').replace(/[&<>"']/g, c =>
-  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-
+function esc(s){ return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function cardHTML(e){
   const dev = e.dispositivo ? `<span class="device-chip">
       <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M11 18h2"/></svg>
       <span>${esc(e.dispositivo)}</span></span>` : '';
   const notes = e.notas ? `<div class="notes">${esc(e.notas)}</div>` : '';
   return `<div class="card" data-id="${e.id}">
-    <div class="card-head">
-      <div class="tienda-tag">${esc(e.tienda) || '—'}</div>
-      ${dev}
-    </div>
+    <div class="card-head"><div class="tienda-tag">${esc(e.tienda) || '—'}</div>${dev}</div>
     <div class="cred">
-      <span class="k">User</span>
-      <span class="v mono">${esc(e.usuario) || '—'}</span>
+      <span class="k">User</span><span class="v mono">${esc(e.usuario) || '—'}</span>
       <button class="mini" data-copy="usuario" title="Copiar usuario">
         <svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>
     </div>
@@ -535,154 +525,109 @@ function cardHTML(e){
     </div>
   </div>`;
 }
-
-/* ---------- interacción con las tarjetas ---------- */
 $('#list').addEventListener('click', async (e) => {
   const card = e.target.closest('.card'); if(!card) return;
   const id = card.dataset.id;
   const entry = entries.find(x => x.id === id); if(!entry) return;
-
   if(e.target.closest('[data-reveal]')){
     const el = card.querySelector('[data-pw]');
     const shown = el.dataset.shown === '1';
     el.textContent = shown ? '••••••••••' : (el.dataset.real || '—');
     el.classList.toggle('pw', shown);
-    el.dataset.shown = shown ? '0' : '1';
-    return;
+    el.dataset.shown = shown ? '0' : '1'; return;
   }
   const copyBtn = e.target.closest('[data-copy]');
-  if(copyBtn){
-    const field = copyBtn.dataset.copy;
-    await copyText(entry[field] || '', field === 'password');
-    return;
-  }
+  if(copyBtn){ await copyText(entry[copyBtn.dataset.copy] || '', copyBtn.dataset.copy === 'password'); return; }
   if(e.target.closest('[data-edit]')){ openForm(entry); return; }
   if(e.target.closest('[data-del]')){ confirmDelete(entry); return; }
 });
-
 async function copyText(text, isSecret){
   if(!text){ toast('Nada que copiar', true); return; }
   try {
     await navigator.clipboard.writeText(text);
     toast(isSecret ? 'Contraseña copiada' : 'Copiado');
-    if(isSecret){
-      clearTimeout(clipTimer);
-      clipTimer = setTimeout(async () => {
-        try { await navigator.clipboard.writeText(''); } catch {}
-      }, CLIP_CLEAR_MS);
-    }
+    if(isSecret){ clearTimeout(clipTimer); clipTimer = setTimeout(async () => { try { await navigator.clipboard.writeText(''); } catch {} }, CLIP_CLEAR_MS); }
   } catch { toast('Tu navegador bloqueó el copiado', true); }
 }
-
 $('#searchInput').addEventListener('input', renderList);
 
-/* ============================================================
-   FORMULARIO (alta / edición)
-   ============================================================ */
+/* Guarda local + programa subida a la nube */
+async function persist(){ await saveVault(); schedulePush(); }
+function schedulePush(){
+  if(!fb.ready || !fb.user || !cryptoKey) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(pushCloud, 500);
+}
+
+/* ======================================================================
+   FORMULARIO
+   ====================================================================== */
 function openForm(entry){
   const isEdit = !!entry;
   const e = entry || {tienda:'',usuario:'',password:'',dispositivo:'',notas:''};
   const opts = TIENDAS.map(t => `<option value="${t}">`).join('');
-
   $('#modalRoot').innerHTML = `
   <div class="sheet-bg" data-close>
     <div class="sheet">
       <div class="grab"></div>
       <h2>${isEdit ? 'Editar credencial' : 'Nueva credencial'}</h2>
-
-      <div class="field">
-        <label>Tienda</label>
+      <div class="field"><label>Tienda</label>
         <input class="input" id="fTienda" list="tiendasList" placeholder="Ej. Valle" value="${esc(e.tienda)}">
-        <datalist id="tiendasList">${opts}</datalist>
-      </div>
-
-      <div class="field">
-        <label>Usuario</label>
-        <input class="input mono" id="fUsuario" placeholder="Ej. cajera01" value="${esc(e.usuario)}"
-               autocapitalize="off" spellcheck="false">
-      </div>
-
-      <div class="field">
-        <label>Contraseña</label>
+        <datalist id="tiendasList">${opts}</datalist></div>
+      <div class="field"><label>Usuario</label>
+        <input class="input mono" id="fUsuario" placeholder="Ej. cajera01" value="${esc(e.usuario)}" autocapitalize="off" spellcheck="false"></div>
+      <div class="field"><label>Contraseña</label>
         <div class="pw-row">
-          <input class="input mono" id="fPassword" type="text" placeholder="Contraseña del acceso"
-                 value="${esc(e.password)}" autocapitalize="off" spellcheck="false">
+          <input class="input mono" id="fPassword" type="text" placeholder="Contraseña del acceso" value="${esc(e.password)}" autocapitalize="off" spellcheck="false">
           <button type="button" class="icon-btn" id="fGen" title="Generar contraseña">
-            <svg viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6"/><path d="M20 9A8 8 0 0 0 6.3 5.3L4 8M4 15a8 8 0 0 0 13.7 3.7L20 16"/></svg>
-          </button>
+            <svg viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6"/><path d="M20 9A8 8 0 0 0 6.3 5.3L4 8M4 15a8 8 0 0 0 13.7 3.7L20 16"/></svg></button>
         </div>
         <div class="gen-row">
           <label><input type="checkbox" id="fSymbols" checked> símbolos</label>
           <label><input type="checkbox" id="fLen"> 20 caracteres</label>
-        </div>
-      </div>
-
-      <div class="field">
-        <label>Dispositivo</label>
-        <input class="input" id="fDispositivo" placeholder="Ej. Caja 1, PC bodega, tablet…" value="${esc(e.dispositivo)}">
-      </div>
-
-      <div class="field">
-        <label>Notas (opcional)</label>
-        <textarea class="input" id="fNotas" placeholder="Detalles extra, PIN, correo asociado…">${esc(e.notas)}</textarea>
-      </div>
-
+        </div></div>
+      <div class="field"><label>Dispositivo</label>
+        <input class="input" id="fDispositivo" placeholder="Ej. Caja 1, PC bodega, tablet…" value="${esc(e.dispositivo)}"></div>
+      <div class="field"><label>Notas (opcional)</label>
+        <textarea class="input" id="fNotas" placeholder="Detalles extra, PIN, correo asociado…">${esc(e.notas)}</textarea></div>
       <div class="sheet-actions">
         <button class="btn btn-ghost" data-close>Cancelar</button>
         <button class="btn btn-primary" id="fSave">${isEdit ? 'Guardar cambios' : 'Guardar'}</button>
       </div>
     </div>
   </div>`;
-
   $('#fGen').addEventListener('click', () => {
-    const len = $('#fLen').checked ? 20 : 14;
-    $('#fPassword').value = genPassword(len, $('#fSymbols').checked);
+    $('#fPassword').value = genPassword($('#fLen').checked ? 20 : 14, $('#fSymbols').checked);
   });
-
   $('#fSave').addEventListener('click', async () => {
     const data = {
-      tienda: $('#fTienda').value.trim(),
-      usuario: $('#fUsuario').value.trim(),
-      password: $('#fPassword').value,
-      dispositivo: $('#fDispositivo').value.trim(),
+      tienda: $('#fTienda').value.trim(), usuario: $('#fUsuario').value.trim(),
+      password: $('#fPassword').value, dispositivo: $('#fDispositivo').value.trim(),
       notas: $('#fNotas').value.trim()
     };
     if(!data.tienda && !data.usuario){ toast('Pon al menos tienda o usuario', true); return; }
-
-    if(isEdit){
-      Object.assign(entry, data, {updated:Date.now()});
-    } else {
-      entries.push({id: crypto.randomUUID(), ...data, created:Date.now(), updated:Date.now()});
-    }
-    await saveVault();
-    closeModal();
-    renderList();
+    if(isEdit){ Object.assign(entry, data, {updated:Date.now()}); }
+    else { entries.push({id: crypto.randomUUID(), ...data, created:Date.now(), updated:Date.now()}); }
+    await persist(); closeModal(); renderList();
     toast(isEdit ? 'Cambios guardados' : 'Credencial guardada');
   });
-
-  document.querySelectorAll('[data-close]').forEach(el =>
-    el.addEventListener('click', (ev) => { if(ev.target === el) closeModal(); }));
+  document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', (ev) => { if(ev.target === el) closeModal(); }));
   setTimeout(() => $('#fTienda').focus(), 60);
 }
-
 function genPassword(len, symbols){
-  const lower='abcdefghijkmnpqrstuvwxyz', upper='ABCDEFGHJKLMNPQRSTUVWXYZ',
-        nums='23456789', sym='!@#$%&*?-_=+';
+  const lower='abcdefghijkmnpqrstuvwxyz', upper='ABCDEFGHJKLMNPQRSTUVWXYZ', nums='23456789', sym='!@#$%&*?-_=+';
   let pool = lower+upper+nums + (symbols ? sym : '');
   const arr = crypto.getRandomValues(new Uint32Array(len));
-  let out = '';
-  for(let i=0;i<len;i++) out += pool[arr[i] % pool.length];
+  let out = ''; for(let i=0;i<len;i++) out += pool[arr[i] % pool.length];
   return out;
 }
-
 function confirmDelete(entry){
   $('#modalRoot').innerHTML = `
   <div class="sheet-bg" data-close>
     <div class="sheet" style="max-width:400px">
       <div class="grab"></div>
       <h2>Borrar credencial</h2>
-      <p style="color:var(--muted);font-size:14px;line-height:1.5;margin:0 2px 20px">
-        Se eliminará el acceso de <b style="color:var(--text)">${esc(entry.tienda)||'—'}</b>
+      <p class="lead">Se eliminará el acceso de <b style="color:var(--text)">${esc(entry.tienda)||'—'}</b>
         ${entry.usuario ? `(${esc(entry.usuario)})` : ''}. Esta acción no se puede deshacer.</p>
       <div class="sheet-actions">
         <button class="btn btn-ghost" data-close>Cancelar</button>
@@ -691,34 +636,260 @@ function confirmDelete(entry){
     </div>
   </div>`;
   $('#delYes').addEventListener('click', async () => {
-    entries = entries.filter(x => x.id !== entry.id);
-    await saveVault();
-    closeModal(); renderList();
+    const e = entries.find(x => x.id === entry.id);
+    if(e){ e.deleted = true; e.updated = Date.now(); delete e.password; delete e.notas; }
+    await persist(); closeModal(); renderList();
     toast('Credencial borrada');
   });
-  document.querySelectorAll('[data-close]').forEach(el =>
-    el.addEventListener('click', (ev) => { if(ev.target === el) closeModal(); }));
+  document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', (ev) => { if(ev.target === el) closeModal(); }));
 }
-
 function closeModal(){ $('#modalRoot').innerHTML = ''; }
 $('#addBtn').addEventListener('click', () => openForm(null));
 $('#lockNowBtn').addEventListener('click', lock);
 
-/* ============================================================
-   MENÚ (respaldo, cambiar clave, borrar todo)
-   ============================================================ */
+/* ======================================================================
+   SINCRONIZACIÓN (Firebase Auth + Firestore)
+   La nube guarda SOLO el bloque cifrado {salt, iv, ct}.
+   ====================================================================== */
+function initFirebase(){
+  if(fb.ready || !window.firebase) return;
+  try {
+    firebase.initializeApp(firebaseConfig);
+    fb.auth = firebase.auth();
+    fb.db = firebase.firestore();
+    fb.ready = true;
+    fb.auth.onAuthStateChanged(u => {
+      fb.user = u;
+      updateSyncUI();
+      if(u && cryptoKey) startSyncListener(); else stopSyncListener();
+    });
+  } catch(e){ console.error('Firebase init', e); }
+}
+function vaultRef(){ return fb.db.collection('vaults').doc(fb.user.uid); }
+
+function mergeEntries(a, b){
+  const map = new Map();
+  for(const e of [...(a||[]), ...(b||[])]){
+    if(!e || !e.id) continue;
+    const cur = map.get(e.id);
+    if(!cur || (e.updated||0) >= (cur.updated||0)) map.set(e.id, e);
+  }
+  return [...map.values()];
+}
+function entriesSig(arr){
+  return JSON.stringify((arr||[]).slice().sort((a,b)=> a.id<b.id?-1:1)
+    .map(e=>({i:e.id,u:e.updated||0,d:!!e.deleted,t:e.tienda,us:e.usuario,p:e.password,dv:e.dispositivo,n:e.notas})));
+}
+
+async function pushCloud(){
+  if(!fb.ready || !fb.user || !cryptoKey) return;
+  try {
+    const store = readStore();
+    const payload = await encryptPayload(cryptoKey, entries);
+    await vaultRef().set({ salt:store.salt, iterations:PBKDF2_ITER, iv:payload.iv, ct:payload.ct, updated:Date.now() });
+    setSyncState('synced');
+  } catch(e){ console.error('push', e); setSyncState('offline'); }
+}
+
+async function onCloudSnapshot(doc){
+  if(!doc.exists || !cryptoKey) return;
+  const d = doc.data();
+  let cloudEntries;
+  try { cloudEntries = await decryptPayload(cryptoKey, d.iv, d.ct); }
+  catch(e){ setSyncState('error'); return; }   // otra contraseña maestra
+  const before = entriesSig(entries);
+  const merged = mergeEntries(entries, cloudEntries);
+  const after = entriesSig(merged);
+  if(after !== before){ entries = merged; await saveVault(); renderList(); }
+  if(after !== entriesSig(cloudEntries)) await pushCloud();
+  setSyncState('synced');
+}
+function startSyncListener(){
+  if(!fb.ready || !fb.user || fb.unsub || !cryptoKey) return;
+  setSyncState('connecting');
+  fb.unsub = vaultRef().onSnapshot(
+    doc => onCloudSnapshot(doc),
+    err => { console.error('snapshot', err); setSyncState('offline'); }
+  );
+}
+function stopSyncListener(){ if(fb.unsub){ fb.unsub(); fb.unsub = null; } }
+
+/* Reconcilia al conectar: sube, baja o fusiona según el estado de la nube */
+async function reconcileWithCloud(){
+  const snap = await vaultRef().get();
+  const store = readStore();
+  if(!snap.exists){
+    if(!store || !cryptoKey) throw new Error('Primero crea tu bóveda con una contraseña maestra.');
+    await pushCloud(); return;
+  }
+  const d = snap.data();
+  if(store && cryptoKey && d.salt === store.salt){
+    let cloudEntries = [];
+    try { cloudEntries = await decryptPayload(cryptoKey, d.iv, d.ct); }
+    catch(e){ throw new Error('No se pudo leer la bóveda en la nube.'); }
+    entries = mergeEntries(entries, cloudEntries);
+    await saveVault(); await pushCloud(); renderList(); return;
+  }
+  // Distinta llave (otro dispositivo) o sin bóveda local: pide la contraseña maestra
+  const pw = await askMasterForSync();
+  if(pw === null) throw new Error('cancel');
+  const cloudKey = await deriveKey(pw, ub64(d.salt));
+  let cloudEntries;
+  try { cloudEntries = await decryptPayload(cloudKey, d.iv, d.ct); }
+  catch(e){ throw new Error('La contraseña maestra no coincide con la de tu otra bóveda.'); }
+  cryptoKey = cloudKey;
+  const localEntries = Array.isArray(entries) ? entries : [];
+  entries = mergeEntries(localEntries, cloudEntries);
+  localStorage.setItem(STORE_KEY, JSON.stringify({ v:1, salt:d.salt, iterations:PBKDF2_ITER, iv:'', ct:'', updated:Date.now() }));
+  await saveVault(); await pushCloud();
+}
+
+async function connectSync(email, pass, mode){
+  initFirebase();
+  if(!fb.ready) throw new Error('No se pudo cargar Firebase. Revisa tu conexión.');
+  const cred = mode === 'signup'
+    ? await fb.auth.createUserWithEmailAndPassword(email, pass)
+    : await fb.auth.signInWithEmailAndPassword(email, pass);
+  fb.user = cred.user;
+  try { await reconcileWithCloud(); }
+  catch(e){ if(e.message === 'cancel'){ try{ await fb.auth.signOut(); }catch{} } throw e; }
+  startSyncListener();
+}
+async function disconnectSync(){
+  stopSyncListener();
+  try { await fb.auth.signOut(); } catch {}
+  fb.user = null; updateSyncUI();
+  toast('Sincronización desconectada');
+}
+
+/* ---------- UI de sincronización ---------- */
+function setSyncState(state){
+  const btn = $('#syncBtn'); if(!btn) return;
+  btn.className = 'icon-btn st-' + state;
+  const titles = { off:'Sin sincronizar', connecting:'Sincronizando…', synced:'Sincronizado', offline:'Sin conexión', error:'Revisar sincronización' };
+  btn.title = titles[state] || 'Sincronización';
+}
+function updateSyncUI(){
+  if(fb.user) setSyncState(cryptoKey ? 'synced' : 'connecting');
+  else setSyncState('off');
+}
+
+let masterSyncResolver = null;
+function askMasterForSync(){
+  return new Promise(resolve => {
+    masterSyncResolver = resolve;
+    $('#modalRoot').innerHTML = `
+    <div class="sheet-bg" data-mclose>
+      <div class="sheet" style="max-width:420px">
+        <div class="grab"></div>
+        <h2>Confirma tu contraseña maestra</h2>
+        <p class="lead">Para leer tu bóveda de la nube en este dispositivo, escribe la <b>misma contraseña maestra</b> que usaste en el otro.</p>
+        <div class="field"><input class="input mono" id="msInput" type="password" placeholder="Contraseña maestra" autocapitalize="off" spellcheck="false"></div>
+        <div class="err" id="msErr"></div>
+        <div class="sheet-actions">
+          <button class="btn btn-ghost" data-mclose>Cancelar</button>
+          <button class="btn btn-primary" id="msOk">Continuar</button>
+        </div>
+      </div>
+    </div>`;
+    const done = (val) => { const r = masterSyncResolver; masterSyncResolver = null; closeModal(); if(r) r(val); };
+    $('#msOk').addEventListener('click', () => {
+      const v = $('#msInput').value;
+      if(!v){ $('#msErr').textContent = 'Escribe tu contraseña.'; return; }
+      done(v);
+    });
+    document.querySelectorAll('[data-mclose]').forEach(el => el.addEventListener('click', (ev) => { if(ev.target === el) done(null); }));
+    setTimeout(() => $('#msInput').focus(), 60);
+  });
+}
+
+function openSyncSheet(fromSetup){
+  initFirebase();
+  closeMenu();
+  const connected = fb.ready && fb.user;
+  if(connected){
+    $('#modalRoot').innerHTML = `
+    <div class="sheet-bg" data-close>
+      <div class="sheet" style="max-width:440px">
+        <div class="grab"></div>
+        <h2>Sincronización</h2>
+        <div class="status-line"><span class="status-dot"></span> Conectada como <b style="color:var(--text)">${esc(fb.user.email||'')}</b></div>
+        <div class="info-box">Tus credenciales se cifran en este dispositivo <b>antes</b> de subir. En la nube solo queda el bloque cifrado; nadie puede leerlo sin tu contraseña maestra.</div>
+        <div class="sheet-actions">
+          <button class="btn btn-ghost" data-close>Cerrar</button>
+          <button class="btn btn-danger" id="syncOut">Desconectar</button>
+        </div>
+      </div>
+    </div>`;
+    $('#syncOut').addEventListener('click', async () => { await disconnectSync(); closeModal(); });
+    document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', (ev) => { if(ev.target === el) closeModal(); }));
+    return;
+  }
+  $('#modalRoot').innerHTML = `
+  <div class="sheet-bg" data-close>
+    <div class="sheet" style="max-width:440px">
+      <div class="grab"></div>
+      <h2>Sincronizar entre dispositivos</h2>
+      <div class="info-box">Esta cuenta (correo + contraseña) <b>solo</b> conecta tus dispositivos. Es distinta de tu contraseña maestra, que sigue siendo la única que descifra tus datos. Usa la misma cuenta en tu Mac y tu celular.</div>
+      <div class="field"><label>Correo</label>
+        <input class="input" id="syEmail" type="email" placeholder="tucorreo@ejemplo.com" autocapitalize="off" spellcheck="false"></div>
+      <div class="field"><label>Contraseña de la cuenta</label>
+        <input class="input mono" id="syPass" type="password" placeholder="mínimo 6 caracteres" autocapitalize="off" spellcheck="false"></div>
+      <div class="err" id="syErr"></div>
+      <div class="sheet-actions">
+        <button class="btn btn-ghost" id="syCreate">Crear cuenta</button>
+        <button class="btn btn-primary" id="syLogin">Iniciar sesión</button>
+      </div>
+    </div>
+  </div>`;
+  const run = async (mode) => {
+    const err = $('#syErr'); err.textContent = '';
+    const email = $('#syEmail').value.trim(), pass = $('#syPass').value;
+    if(!email || !pass){ err.textContent = 'Escribe correo y contraseña.'; return; }
+    if(mode === 'signup' && pass.length < 6){ err.textContent = 'La contraseña de la cuenta necesita 6+ caracteres.'; return; }
+    $('#syLogin').disabled = true; $('#syCreate').disabled = true;
+    setSyncState('connecting');
+    try {
+      await connectSync(email, pass, mode);
+      closeModal();
+      if(fromSetup) openApp();
+      renderList();
+      toast('Sincronización activada');
+    } catch(e){
+      if(e.message === 'cancel'){ err.textContent = 'Cancelado.'; }
+      else if(e.code === 'auth/invalid-credential' || e.code === 'auth/wrong-password' || e.code === 'auth/user-not-found')
+        err.textContent = 'Correo o contraseña incorrectos. Si es tu primera vez, usa "Crear cuenta".';
+      else if(e.code === 'auth/email-already-in-use') err.textContent = 'Ese correo ya tiene cuenta. Usa "Iniciar sesión".';
+      else if(e.code === 'auth/invalid-email') err.textContent = 'El correo no es válido.';
+      else err.textContent = e.message || 'No se pudo conectar.';
+      updateSyncUI();
+    } finally { $('#syLogin').disabled = false; $('#syCreate').disabled = false; }
+  };
+  $('#syLogin').addEventListener('click', () => run('login'));
+  $('#syCreate').addEventListener('click', () => run('signup'));
+  document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', (ev) => { if(ev.target === el) closeModal(); }));
+  setTimeout(() => $('#syEmail').focus(), 60);
+}
+$('#syncBtn').addEventListener('click', () => openSyncSheet(false));
+
+/* ======================================================================
+   MENÚ
+   ====================================================================== */
 $('#menuBtn').addEventListener('click', (e) => {
   e.stopPropagation();
   if($('#menuRoot').innerHTML){ closeMenu(); return; }
   $('#menuRoot').innerHTML = `
     <div class="menu" id="theMenu">
+      <button id="mSync"><svg viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.98A6 6 0 0 0 6.34 8.5 4 4 0 0 0 6.5 19h11Z"/></svg>Sincronizar entre dispositivos</button>
+      <hr>
       <button id="mExport"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Exportar respaldo cifrado</button>
       <button id="mImport"><svg viewBox="0 0 24 24"><path d="M12 15V3m0 0 4 4m-4-4-4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Importar respaldo</button>
       <hr>
       <button id="mChange"><svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>Cambiar contraseña maestra</button>
       <hr>
-      <button id="mWipe" class="danger"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>Borrar toda la bóveda</button>
+      <button id="mWipe" class="danger"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>Borrar bóveda de este equipo</button>
     </div>`;
+  $('#mSync').addEventListener('click', () => openSyncSheet(false));
   $('#mExport').addEventListener('click', () => { closeMenu(); exportBackup(); });
   $('#mImport').addEventListener('click', () => { closeMenu(); importBackup(); });
   $('#mChange').addEventListener('click', () => { closeMenu(); changeMaster(); });
@@ -734,12 +905,10 @@ function exportBackup(){
   const blob = new Blob([JSON.stringify(store, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const d = new Date().toISOString().slice(0,10);
-  a.href = url; a.download = `boveda-cda-${d}.json`; a.click();
+  a.href = url; a.download = `boveda-cda-${new Date().toISOString().slice(0,10)}.json`; a.click();
   URL.revokeObjectURL(url);
   toast('Respaldo cifrado descargado');
 }
-
 function importBackup(){
   const inp = document.createElement('input');
   inp.type = 'file'; inp.accept = 'application/json,.json';
@@ -750,19 +919,14 @@ function importBackup(){
       try {
         const obj = JSON.parse(r.result);
         if(!obj.salt || !obj.ct || !obj.iv) throw 0;
-        // Verificar que el respaldo abra con la contraseña actual
-        const data = await decryptPayload(cryptoKey, obj.iv, obj.ct)
-          .catch(() => { throw new Error('pw'); });
-        // Fusionar sin duplicar por id
+        const data = await decryptPayload(cryptoKey, obj.iv, obj.ct).catch(() => { throw new Error('pw'); });
         const map = new Map(entries.map(x => [x.id, x]));
-        (Array.isArray(data)?data:[]).forEach(x => map.set(x.id, x));
+        (Array.isArray(data)?data:[]).forEach(x => { const c = map.get(x.id); if(!c || (x.updated||0) >= (c.updated||0)) map.set(x.id, x); });
         entries = [...map.values()];
-        await saveVault();
-        renderList();
+        await persist(); renderList();
         toast('Respaldo importado y fusionado');
       } catch(err) {
-        if(err && err.message === 'pw')
-          toast('Ese respaldo usa otra contraseña maestra', true);
+        if(err && err.message === 'pw') toast('Ese respaldo usa otra contraseña maestra', true);
         else toast('Archivo no válido', true);
       }
     };
@@ -770,19 +934,18 @@ function importBackup(){
   });
   inp.click();
 }
-
 function changeMaster(){
+  const syncedNote = (fb.ready && fb.user)
+    ? `<div class="info-box">Estás sincronizado. Al cambiar la contraseña maestra, en tus <b>otros dispositivos</b> tendrás que volver a confirmarla la próxima vez que sincronicen.</div>` : '';
   $('#modalRoot').innerHTML = `
   <div class="sheet-bg" data-close>
     <div class="sheet" style="max-width:420px">
       <div class="grab"></div>
       <h2>Cambiar contraseña maestra</h2>
-      <div class="field"><label>Contraseña actual</label>
-        <input class="input mono" id="cmOld" type="password" autocapitalize="off"></div>
-      <div class="field"><label>Nueva contraseña</label>
-        <input class="input mono" id="cmNew" type="password" autocapitalize="off"></div>
-      <div class="field"><label>Repite la nueva</label>
-        <input class="input mono" id="cmNew2" type="password" autocapitalize="off"></div>
+      ${syncedNote}
+      <div class="field"><label>Contraseña actual</label><input class="input mono" id="cmOld" type="password" autocapitalize="off"></div>
+      <div class="field"><label>Nueva contraseña</label><input class="input mono" id="cmNew" type="password" autocapitalize="off"></div>
+      <div class="field"><label>Repite la nueva</label><input class="input mono" id="cmNew2" type="password" autocapitalize="off"></div>
       <div class="err" id="cmErr"></div>
       <div class="sheet-actions">
         <button class="btn btn-ghost" data-close>Cancelar</button>
@@ -791,58 +954,47 @@ function changeMaster(){
     </div>
   </div>`;
   $('#cmSave').addEventListener('click', async () => {
-    const err = $('#cmErr'); err.textContent='';
-    const store = readStore();
+    const err = $('#cmErr'); err.textContent=''; const store = readStore();
     try { await decryptPayload(await deriveKey($('#cmOld').value, ub64(store.salt)), store.iv, store.ct); }
     catch { err.textContent = 'La contraseña actual no es correcta.'; return; }
     const nw = $('#cmNew').value;
     if(nw.length < 8){ err.textContent = 'La nueva debe tener 8+ caracteres.'; return; }
     if(nw !== $('#cmNew2').value){ err.textContent = 'La nueva no coincide.'; return; }
-    // Re-derivar con nuevo salt y re-cifrar
     const salt = crypto.getRandomValues(new Uint8Array(16));
     cryptoKey = await deriveKey(nw, salt);
     const payload = await encryptPayload(cryptoKey, entries);
-    localStorage.setItem(STORE_KEY, JSON.stringify({
-      v:1, salt:b64(salt), iterations:PBKDF2_ITER, iv:payload.iv, ct:payload.ct, updated:Date.now()
-    }));
-    closeModal();
-    toast('Contraseña maestra actualizada');
+    localStorage.setItem(STORE_KEY, JSON.stringify({ v:1, salt:b64(salt), iterations:PBKDF2_ITER, iv:payload.iv, ct:payload.ct, updated:Date.now() }));
+    if(fb.ready && fb.user) await pushCloud();
+    closeModal(); toast('Contraseña maestra actualizada');
   });
-  document.querySelectorAll('[data-close]').forEach(el =>
-    el.addEventListener('click', (ev) => { if(ev.target === el) closeModal(); }));
+  document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', (ev) => { if(ev.target === el) closeModal(); }));
 }
-
 function wipeVault(){
   $('#modalRoot').innerHTML = `
   <div class="sheet-bg" data-close>
     <div class="sheet" style="max-width:420px">
       <div class="grab"></div>
-      <h2 style="color:var(--danger)">Borrar toda la bóveda</h2>
-      <p style="color:var(--muted);font-size:14px;line-height:1.5;margin:0 2px 16px">
-        Se eliminarán <b style="color:var(--text)">todas</b> las credenciales de este dispositivo
-        de forma permanente. Escribe <b style="color:var(--text)">BORRAR</b> para confirmar.</p>
+      <h2 style="color:var(--danger)">Borrar bóveda de este equipo</h2>
+      <p class="lead">Se elimina la copia local de este dispositivo. Si estás sincronizado, tu bóveda sigue en la nube y en tus otros equipos. Escribe <b style="color:var(--text)">BORRAR</b> para confirmar.</p>
       <div class="field"><input class="input" id="wipeWord" placeholder="BORRAR"></div>
       <div class="sheet-actions">
         <button class="btn btn-ghost" data-close>Cancelar</button>
-        <button class="btn btn-danger" id="wipeYes">Borrar todo</button>
+        <button class="btn btn-danger" id="wipeYes">Borrar</button>
       </div>
     </div>
   </div>`;
-  $('#wipeYes').addEventListener('click', () => {
-    if($('#wipeWord').value.trim().toUpperCase() !== 'BORRAR'){
-      toast('Escribe BORRAR para confirmar', true); return; }
+  $('#wipeYes').addEventListener('click', async () => {
+    if($('#wipeWord').value.trim().toUpperCase() !== 'BORRAR'){ toast('Escribe BORRAR para confirmar', true); return; }
+    try { await disconnectSync(); } catch {}
     localStorage.removeItem(STORE_KEY);
-    closeModal();
-    lock();
-    toast('Bóveda eliminada');
+    closeModal(); lock(); toast('Bóveda local eliminada');
   });
-  document.querySelectorAll('[data-close]').forEach(el =>
-    el.addEventListener('click', (ev) => { if(ev.target === el) closeModal(); }));
+  document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', (ev) => { if(ev.target === el) closeModal(); }));
 }
 
-/* ============================================================
-   TOAST
-   ============================================================ */
+/* ======================================================================
+   TOAST / INSTALACIÓN / ARRANQUE
+   ====================================================================== */
 let toastTimer;
 function toast(msg, warn){
   const t = $('#toast');
@@ -850,13 +1002,9 @@ function toast(msg, warn){
   t.innerHTML = warn
     ? `<svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>${esc(msg)}`
     : `<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>${esc(msg)}`;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
-/* ============================================================
-   INSTALACIÓN PWA
-   ============================================================ */
 let deferredPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault(); deferredPrompt = e;
@@ -869,60 +1017,29 @@ function maybeShowInstall(){
     <div class="install-banner">
       <p><b>Instala la app</b> para abrirla desde tu pantalla de inicio y usarla sin conexión.</p>
       <button class="btn btn-primary" id="doInstall">Instalar</button>
-      <button class="x" id="hideInstall" aria-label="Cerrar">
-        <svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="x" id="hideInstall" aria-label="Cerrar"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>`;
-  $('#doInstall').addEventListener('click', async () => {
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    deferredPrompt = null;
-    $('#installSlot').innerHTML = '';
-  });
-  $('#hideInstall').addEventListener('click', () => {
-    localStorage.setItem('boveda_install_hide','1');
-    $('#installSlot').innerHTML = '';
-  });
+  $('#doInstall').addEventListener('click', async () => { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $('#installSlot').innerHTML = ''; });
+  $('#hideInstall').addEventListener('click', () => { localStorage.setItem('boveda_install_hide','1'); $('#installSlot').innerHTML = ''; });
 }
 
-/* ============================================================
-   ARRANQUE
-   ============================================================ */
 document.addEventListener('visibilitychange', () => {
-  // Bloqueo al minimizar / cambiar de app (seguridad)
-  if(document.hidden && cryptoKey){
-    // pequeño margen para no bloquear al copiar
-    clearTimeout(autolockTimer);
-    autolockTimer = setTimeout(lock, 30 * 1000);
-  }
+  if(document.hidden && cryptoKey){ clearTimeout(autolockTimer); autolockTimer = setTimeout(lock, 30 * 1000); }
+});
+window.addEventListener('online', () => { if(fb.user && cryptoKey){ startSyncListener(); schedulePush(); } });
+window.addEventListener('load', () => {
+  initFirebase();
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
 });
 
-if('serviceWorker' in navigator){
-  window.addEventListener('load', () =>
-    navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-}
-
-const isFile = location.protocol === 'file:';
 if(!('crypto' in window) || !crypto.subtle){
+  const isFile = location.protocol === 'file:';
   $('#lockTitle').textContent = 'Ábrela con un servidor';
   $('#lockForm').classList.add('hide');
+  $('#setupSyncBtn').classList.add('hide');
   $('#lockSub').innerHTML = isFile
-    ? 'Estás abriendo el archivo con <b class="mono" style="color:var(--brass)">file://</b>. Una PWA con cifrado no puede correr así: el navegador desactiva el cifrado, el service worker y la instalación. Necesita <b style="color:var(--text)">https</b> o <b style="color:var(--text)">localhost</b>.'
-    : 'Este navegador no expone la API de cifrado seguro en este contexto. Ábrela con <b style="color:var(--text)">https</b> o <b style="color:var(--text)">localhost</b>.';
-
-  const panel = document.createElement('div');
-  panel.style.cssText = 'text-align:left;max-width:360px;width:100%;margin-top:8px';
-  panel.innerHTML = `
-    <div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px;margin-bottom:12px">
-      <div style="font-family:'Space Grotesk';font-weight:600;font-size:14px;margin-bottom:8px">Opción 1 · Subir a GitHub Pages</div>
-      <div style="font-size:13px;color:var(--muted);line-height:1.5">Sube los 6 archivos al repo, activa Pages y abre la URL <span class="mono" style="color:var(--brass)">https://…github.io/…</span> en el celular y la PC. Así se instala como app.</div>
-    </div>
-    <div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px">
-      <div style="font-family:'Space Grotesk';font-weight:600;font-size:14px;margin-bottom:8px">Opción 2 · Servidor local (Mac)</div>
-      <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:9px">En la Terminal, dentro de la carpeta de los archivos:</div>
-      <div class="mono" style="background:var(--bg2);border:1px solid var(--line-soft);border-radius:9px;padding:10px 12px;font-size:12.5px;color:var(--text);user-select:all">python3 -m http.server 8080</div>
-      <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-top:9px">Y abre <span class="mono" style="color:var(--brass);user-select:all">http://localhost:8080</span> en el navegador.</div>
-    </div>`;
-  $('#lockForm').after(panel);
+    ? 'Estás abriendo el archivo con <b class="mono" style="color:var(--brass)">file://</b>. Una PWA con cifrado no puede correr así. Necesita <b style="color:var(--text)">https</b> o <b style="color:var(--text)">localhost</b>.'
+    : 'Este navegador no expone la API de cifrado en este contexto. Ábrela con <b style="color:var(--text)">https</b> o <b style="color:var(--text)">localhost</b>.';
 } else {
   renderLockScreen();
   $('#lockScreen').classList.remove('hide');
